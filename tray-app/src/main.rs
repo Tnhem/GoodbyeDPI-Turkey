@@ -9,6 +9,7 @@
 mod common;
 mod icon;
 mod install;
+mod net;
 mod scm;
 mod service;
 mod tray;

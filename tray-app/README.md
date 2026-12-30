@@ -37,15 +37,15 @@ Tepsi simgesine sağ tıklayın:
 
 | Menü | Açıklama |
 |---|---|
-| **Tüm Sistem (Sistem Geneli DPI Atlatma)** | Tüm trafik için DPI atlatma. `turkey_dnsredir.cmd` ile aynı goodbyedpi argümanları. |
-| **Sadece Discord** | Aynı argümanlar + `--blacklist discord_domains.txt`; yalnızca Discord alan adları etkilenir. |
-| **Kapalı** | goodbyedpi çalışmaz. |
+| **Whole system** (Tüm sistem) | Tüm trafik için DPI atlatma. `turkey_dnsredir.cmd` ile aynı goodbyedpi argümanları. |
+| **Discord only** (Sadece Discord) | Aynı argümanlar + `--blacklist discord_domains.txt`; yalnızca Discord alan adları etkilenir. |
+| **Off** (Kapalı) | goodbyedpi çalışmaz. |
 
-Kurulumdan sonra mod değiştirmek için yönetici izni gerekmez. Seçilen mod hatırlanır ve bilgisayar yeniden başladığında otomatik uygulanır. "Simgeyi gizle" yalnızca simgeyi kapatır; seçili mod çalışmaya devam eder.
+Kurulumdan sonra mod değiştirmek için yönetici izni gerekmez. Seçilen mod hatırlanır ve bilgisayar yeniden başladığında otomatik uygulanır. "Hide icon" yalnızca simgeyi kapatır; seçili mod çalışmaya devam eder.
 
 ### Kaldırma
 
-- Tepsi menüsünden **Kaldır...** seçeneğini kullanın, veya
+- Tepsi menüsünden **Uninstall...** (Kaldır) seçeneğini kullanın, veya
 - komut satırından: `goodbyedpi-tray.exe --uninstall`
 
 Hizmet, otomatik başlatma kaydı ve `C:\Program Files\GoodbyeDPI-Tray` silinir.
@@ -53,6 +53,7 @@ Hizmet, otomatik başlatma kaydı ve `C:\Program Files\GoodbyeDPI-Tray` silinir.
 ### Bilinen durumlar
 
 - **IPv6:** Tüm Sistem modunda Yandex DNS yönlendirmesi bazen zaman aşımına uğrayan Google IPv6 adresleri döndürebilir; tarayıcılar kısa bir gecikmeyle IPv4'e geri döner. Bu, upstream `turkey_dnsredir.cmd` ile aynı davranıştır.
+- **Tailscale:** Tailscale DNS'i yönetirken (MagicDNS) uygulama Yandex DNS yönlendirmesini otomatik olarak durdurur; DPI atlatma çalışmaya devam eder. 0.1.0 sürümünde bu iki özellik çakışıyor ve tüm DNS sorguları zaman aşımına uğruyordu.
 - **Antivirüs:** Bazı antivirüs programları WinDivert (`WinDivert.dll`, `WinDivert64.sys`) dosyalarını zararlı olarak işaretleyebilir. Bu, upstream GoodbyeDPI ile aynı yanlış alarmdır.
 - **İmzasız:** `goodbyedpi-tray.exe` dijital olarak imzalanmamıştır; Windows SmartScreen uyarı gösterebilir ("Ek bilgi" → "Yine de çalıştır").
 
@@ -95,19 +96,20 @@ The installer copies the files to `C:\Program Files\GoodbyeDPI-Tray`, registers 
 
 Right-click the tray icon:
 
-- **Tüm Sistem** (full system): DPI circumvention for all traffic, same goodbyedpi arguments as `turkey_dnsredir.cmd`.
-- **Sadece Discord** (Discord only): same arguments plus `--blacklist discord_domains.txt`.
-- **Kapalı** (off): goodbyedpi is stopped.
+- **Whole system**: DPI circumvention for all traffic, same goodbyedpi arguments as `turkey_dnsredir.cmd`.
+- **Discord only**: same arguments plus `--blacklist discord_domains.txt`.
+- **Off**: goodbyedpi is stopped.
 
-Switching modes needs no admin rights. The selected mode is remembered and applied automatically at boot. "Simgeyi gizle" only hides the icon; the selected mode keeps running.
+Switching modes needs no admin rights. The selected mode is remembered and applied automatically at boot. "Hide icon" only hides the icon; the selected mode keeps running.
 
 ### Uninstall
 
-Use **Kaldır...** in the tray menu, or run `goodbyedpi-tray.exe --uninstall`. This removes the service, the autostart entry and `C:\Program Files\GoodbyeDPI-Tray`.
+Use **Uninstall...** in the tray menu, or run `goodbyedpi-tray.exe --uninstall`. This removes the service, the autostart entry and `C:\Program Files\GoodbyeDPI-Tray`.
 
 ### Known caveats
 
 - **IPv6:** in full-system mode the Yandex DNS redirect can return Google IPv6 addresses that time out; browsers fall back to IPv4 after a short delay. This is the same behavior as upstream `turkey_dnsredir.cmd`.
+- **Tailscale:** while Tailscale handles DNS (MagicDNS), the app automatically pauses the Yandex DNS redirect and keeps the DPI bypass running. In 0.1.0 the two conflicted and every DNS lookup timed out.
 - **Antivirus:** some antivirus products flag WinDivert (`WinDivert.dll`, `WinDivert64.sys`). This is the same false positive as upstream GoodbyeDPI.
 - **Unsigned:** `goodbyedpi-tray.exe` is not code-signed, so Windows SmartScreen may warn ("More info" → "Run anyway").
 

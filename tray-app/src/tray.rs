@@ -38,23 +38,23 @@ enum Status {
 impl Status {
     fn label(self) -> &'static str {
         match self {
-            Status::NotInstalled => "Kurulu değil",
-            Status::ServiceStopped => "Hizmet çalışmıyor",
-            Status::Off => "Kapalı",
-            Status::Running(Mode::DiscordOnly) => "Discord Modu Aktif",
-            Status::Running(_) => "Tüm Sistem Aktif",
-            Status::Error(_) => "Hata (goodbyedpi çalışmıyor)",
+            Status::NotInstalled => "Not installed",
+            Status::ServiceStopped => "Service not running",
+            Status::Off => "Off",
+            Status::Running(Mode::DiscordOnly) => "Discord only",
+            Status::Running(_) => "Whole system",
+            Status::Error(_) => "Error (goodbyedpi is not running)",
         }
     }
 
     fn message(self) -> &'static str {
         match self {
-            Status::NotInstalled => "Hizmet kurulu değil. Menüden \"Kur\" seçeneğini kullanın.",
-            Status::ServiceStopped => "GoodbyeDPI hizmeti çalışmıyor.",
-            Status::Off => "DPI atlatma kapalı.",
-            Status::Running(Mode::DiscordOnly) => "DPI atlatma yalnızca Discord için aktif.",
-            Status::Running(_) => "Sistem genelinde DPI atlatma aktif.",
-            Status::Error(_) => "goodbyedpi.exe sürekli kapanıyor veya başlatılamıyor. Antivirüs engelliyor olabilir.",
+            Status::NotInstalled => "The service is not installed. Choose \"Install\" from the menu.",
+            Status::ServiceStopped => "The GoodbyeDPI service is not running.",
+            Status::Off => "DPI bypass is off.",
+            Status::Running(Mode::DiscordOnly) => "DPI bypass is on for Discord only.",
+            Status::Running(_) => "DPI bypass is on for the whole system.",
+            Status::Error(_) => "goodbyedpi.exe keeps closing or can't start. Your antivirus may be blocking it.",
         }
     }
 
@@ -92,9 +92,9 @@ pub fn run() {
 
     if query_status() == Status::NotInstalled {
         let answer = message_box(
-            "GoodbyeDPI Tray henüz kurulu değil. Şimdi kurulsun mu?\n\n\
-             Kurulum yalnızca bir kez yönetici izni ister. Sonrasında Windows ile otomatik başlar \
-             ve mod değiştirmek için yönetici izni gerekmez.",
+            "GoodbyeDPI Tray is not installed yet. Install it now?\n\n\
+             Installing asks for administrator permission once. After that it starts with Windows, \
+             and switching modes needs no administrator permission.",
             MB_YESNO | MB_ICONQUESTION,
         );
         if answer == IDYES {
@@ -266,8 +266,8 @@ fn set_mode(mode: Mode) {
         Err(err) => {
             message_box(
                 &format!(
-                    "Mod değiştirilemedi (hata {err}).\n\n\
-                     Sorun devam ederse programı kaldırıp yeniden kurun."
+                    "Couldn't switch modes (error {err}).\n\n\
+                     If this keeps happening, uninstall the app and install it again."
                 ),
                 MB_OK | MB_ICONERROR,
             );
@@ -284,18 +284,18 @@ unsafe fn show_menu(hwnd: HWND) {
     };
     let check = |m: Mode| if status.mode() == Some(m) { MF_CHECKED } else { MF_UNCHECKED };
 
-    add(MF_STRING | MF_GRAYED, 0, &format!("Durum: {}", status.label()));
+    add(MF_STRING | MF_GRAYED, 0, &format!("Status: {}", status.label()));
     AppendMenuW(menu, MF_SEPARATOR, 0, null());
     if status == Status::NotInstalled {
-        add(MF_STRING, ID_INSTALL, "Kur (Windows ile başlat)...");
+        add(MF_STRING, ID_INSTALL, "Install (starts with Windows)...");
     } else {
-        add(MF_STRING | check(Mode::Full), ID_FULL, "Tüm Sistem (Sistem Geneli DPI Atlatma)");
-        add(MF_STRING | check(Mode::DiscordOnly), ID_DISCORD, "Sadece Discord");
-        add(MF_STRING | check(Mode::Off), ID_OFF, "Kapalı");
+        add(MF_STRING | check(Mode::Full), ID_FULL, "Whole system");
+        add(MF_STRING | check(Mode::DiscordOnly), ID_DISCORD, "Discord only");
+        add(MF_STRING | check(Mode::Off), ID_OFF, "Off");
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        add(MF_STRING, ID_UNINSTALL, "Kaldır...");
+        add(MF_STRING, ID_UNINSTALL, "Uninstall...");
     }
-    add(MF_STRING, ID_EXIT, "Simgeyi gizle (seçili mod çalışmaya devam eder)");
+    add(MF_STRING, ID_EXIT, "Hide icon (selected mode keeps running)");
 
     let mut pt = POINT { x: 0, y: 0 };
     GetCursorPos(&mut pt);

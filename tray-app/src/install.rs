@@ -47,15 +47,19 @@ pub fn run_install() {
     match install() {
         Ok(()) => {
             message_box(
-                "Kurulum tamamlandı.\n\n\
-                 GoodbyeDPI artık Windows ile otomatik başlar ve tepsi simgesinden yönetici izni \
-                 gerekmeden mod değiştirebilirsiniz.\n\n\
-                 Mod seçmek için görev çubuğundaki simgeye tıklayın.",
+                "Installation complete.\n\n\
+                 GoodbyeDPI now starts with Windows, and you can switch modes from the tray icon \
+                 without administrator permission.\n\n\
+                 Click the icon in the taskbar to choose a mode.",
                 MB_OK | MB_ICONINFORMATION,
             );
         }
         Err(e) => {
-            message_box(&format!("Kurulum başarısız:\n{e}"), MB_OK | MB_ICONERROR);
+            // A failed upgrade must not leave the previously installed service stopped.
+            if let Ok(service) = scm::open(SERVICE_NAME, SERVICE_ALL_ACCESS) {
+                let _ = service.start();
+            }
+            message_box(&format!("Installation failed:\n{e}"), MB_OK | MB_ICONERROR);
         }
     }
 }
@@ -66,15 +70,15 @@ pub fn run_uninstall() {
         return;
     }
     let answer = message_box(
-        "GoodbyeDPI Tray kaldırılsın mı?\n\nHizmet, otomatik başlatma ve kurulu dosyalar silinecek.",
+        "Uninstall GoodbyeDPI Tray?\n\nThis removes the service, the autostart entry and the installed files.",
         MB_YESNO | MB_ICONQUESTION,
     );
     if answer != IDYES {
         return;
     }
     match uninstall() {
-        Ok(()) => message_box("GoodbyeDPI Tray kaldırıldı.", MB_OK | MB_ICONINFORMATION),
-        Err(e) => message_box(&format!("Kaldırma sırasında hata:\n{e}"), MB_OK | MB_ICONERROR),
+        Ok(()) => message_box("GoodbyeDPI Tray was uninstalled.", MB_OK | MB_ICONINFORMATION),
+        Err(e) => message_box(&format!("Uninstall failed:\n{e}"), MB_OK | MB_ICONERROR),
     };
 }
 
@@ -82,7 +86,7 @@ fn exe_dir() -> Result<PathBuf, String> {
     std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(Path::to_path_buf))
-        .ok_or_else(|| "Program konumu bulunamadı.".to_string())
+        .ok_or_else(|| "Couldn't find the program's folder.".to_string())
 }
 
 fn same_dir(a: &Path, b: &Path) -> bool {
@@ -96,17 +100,17 @@ fn install() -> Result<(), String> {
     // The upstream service_install_*.cmd service would run a second goodbyedpi.exe alongside ours.
     if scm::exists(LEGACY_SERVICE_NAME) {
         let answer = message_box(
-            "Bilgisayarınızda eski \"GoodbyeDPI\" hizmeti kurulu (service_install_*.cmd ile kurulmuş).\n\n\
-             İkisi aynı anda çalışamaz. Eski hizmet kaldırılsın mı?",
+            "The older \"GoodbyeDPI\" service is installed (from service_install_*.cmd).\n\n\
+             The two can't run at the same time. Remove the old service?",
             MB_YESNO | MB_ICONWARNING,
         );
         if answer != IDYES {
-            return Err("Eski GoodbyeDPI hizmeti kaldırılmadığı için kurulum iptal edildi.".into());
+            return Err("Installation was cancelled because the old GoodbyeDPI service was kept.".into());
         }
         let legacy = scm::open(LEGACY_SERVICE_NAME, SERVICE_ALL_ACCESS)
-            .map_err(|e| format!("Eski hizmet açılamadı (hata {e})."))?;
+            .map_err(|e| format!("Couldn't open the old service (error {e})."))?;
         legacy.stop_and_wait();
-        legacy.delete().map_err(|e| format!("Eski hizmet silinemedi (hata {e})."))?;
+        legacy.delete().map_err(|e| format!("Couldn't delete the old service (error {e})."))?;
     }
 
     // Upgrade: release the files we are about to overwrite.
@@ -125,9 +129,9 @@ fn install() -> Result<(), String> {
         SERVICE_NAME,
         SERVICE_DISPLAY_NAME,
         &bin_path,
-        "GoodbyeDPI Turkey DPI atlatma aracını çalıştırır. Mod, tepsi simgesinden değiştirilir.",
+        "Runs the GoodbyeDPI Turkey DPI bypass. Change modes from the tray icon.",
     )
-    .map_err(|e| format!("Hizmet oluşturulamadı (hata {e})."))?;
+    .map_err(|e| format!("Couldn't create the service (error {e})."))?;
 
     run_hidden("sc.exe", &["sdset", SERVICE_NAME, SERVICE_SDDL])?;
     run_hidden(
@@ -137,8 +141,8 @@ fn install() -> Result<(), String> {
 
     set_run_key(&format!("\"{}\"", exe.display()))?;
 
-    std::fs::create_dir_all(data_dir()).map_err(|e| format!("Veri klasörü oluşturulamadı: {e}"))?;
-    service.start().map_err(|e| format!("Hizmet başlatılamadı (hata {e})."))?;
+    std::fs::create_dir_all(data_dir()).map_err(|e| format!("Couldn't create the data folder: {e}"))?;
+    service.start().map_err(|e| format!("Couldn't start the service (error {e})."))?;
 
     // Launching through explorer.exe starts the tray as the normal (non-elevated) user.
     let _ = Command::new("explorer.exe").arg(&exe).spawn();
@@ -148,7 +152,7 @@ fn install() -> Result<(), String> {
 fn uninstall() -> Result<(), String> {
     if let Ok(service) = scm::open(SERVICE_NAME, SERVICE_ALL_ACCESS) {
         service.stop_and_wait();
-        service.delete().map_err(|e| format!("Hizmet silinemedi (hata {e})."))?;
+        service.delete().map_err(|e| format!("Couldn't delete the service (error {e})."))?;
     }
     delete_run_key();
     kill_other_trays();
@@ -162,7 +166,7 @@ fn uninstall() -> Result<(), String> {
             .creation_flags(CREATE_NO_WINDOW)
             .spawn();
     } else if dst.exists() {
-        retry(|| std::fs::remove_dir_all(&dst)).map_err(|e| format!("{} silinemedi: {e}", dst.display()))?;
+        retry(|| std::fs::remove_dir_all(&dst)).map_err(|e| format!("Couldn't delete {}: {e}", dst.display()))?;
     }
     Ok(())
 }
@@ -170,12 +174,18 @@ fn uninstall() -> Result<(), String> {
 fn copy_files(src: &Path, dst: &Path) -> Result<(), String> {
     let bin_src = src.join("x86_64");
     if !bin_src.join("goodbyedpi.exe").exists() {
-        return Err(format!("goodbyedpi.exe bulunamadı:\n{}", bin_src.join("goodbyedpi.exe").display()));
+        return Err(format!("goodbyedpi.exe not found:\n{}", bin_src.join("goodbyedpi.exe").display()));
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
 
     let copy = |from: &Path, to: &Path| {
-        retry(|| std::fs::copy(from, to)).map_err(|e| format!("{} kopyalanamadı: {e}", from.display()))
+        // Unchanged files are skipped: the loaded WinDivert driver keeps its .sys file locked.
+        if let (Ok(old), Ok(new)) = (std::fs::read(to), std::fs::read(from)) {
+            if old == new {
+                return Ok(0);
+            }
+        }
+        retry(|| std::fs::copy(from, to)).map_err(|e| format!("Couldn't copy {}: {e}", from.display()))
     };
 
     std::fs::create_dir_all(dst.join("x86_64")).map_err(|e| e.to_string())?;
@@ -226,11 +236,11 @@ fn run_hidden(program: &str, args: &[&str]) -> Result<(), String> {
         .args(args)
         .creation_flags(CREATE_NO_WINDOW)
         .status()
-        .map_err(|e| format!("{program} çalıştırılamadı: {e}"))?;
+        .map_err(|e| format!("Couldn't run {program}: {e}"))?;
     if status.success() {
         Ok(())
     } else {
-        Err(format!("{program} {} başarısız oldu ({status}).", args.join(" ")))
+        Err(format!("{program} {} failed ({status}).", args.join(" ")))
     }
 }
 
@@ -249,7 +259,7 @@ fn set_run_key(command: &str) -> Result<(), String> {
     if err == 0 {
         Ok(())
     } else {
-        Err(format!("Otomatik başlatma kaydı yazılamadı (hata {err})."))
+        Err(format!("Couldn't write the autostart entry (error {err})."))
     }
 }
 

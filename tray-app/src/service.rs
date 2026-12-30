@@ -1,5 +1,5 @@
 //! The Windows service: owns goodbyedpi.exe, switches modes on request from the tray,
-//! and restarts goodbyedpi.exe if it crashes.
+//! restarts goodbyedpi.exe if it crashes, and pauses its DNS redirect while Tailscale handles DNS.
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -20,9 +20,12 @@ use windows_sys::Win32::System::Services::*;
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::common::{self, wide, Health, Mode, SERVICE_NAME};
+use crate::net;
 
-const BASE_ARGS: &[&str] = &[
-    "-5", "--set-ttl", "5",
+const BASE_ARGS: &[&str] = &["-5", "--set-ttl", "5"];
+
+/// Left out while Tailscale handles DNS: redirecting its lookups makes every one time out.
+const DNS_ARGS: &[&str] = &[
     "--dns-addr", "77.88.8.8", "--dns-port", "1253",
     "--dnsv6-addr", "2a02:6b8::feed:0ff", "--dnsv6-port", "1253",
 ];
@@ -122,6 +125,8 @@ struct Runner {
     health: Health,
     child: Option<Child>,
     crashes: VecDeque<Instant>,
+    /// Whether goodbyedpi.exe was last started without the DNS redirect.
+    tailscale_dns: bool,
     /// Kill-on-close job: if this service dies, Windows takes goodbyedpi.exe down with it.
     job: HANDLE,
     exe: PathBuf,
@@ -153,6 +158,7 @@ impl Runner {
             health: Health::Off,
             child: None,
             crashes: VecDeque::new(),
+            tailscale_dns: false,
             job,
             exe: dir.join("x86_64").join("goodbyedpi.exe"),
             blacklist: dir.join("discord_domains.txt"),
@@ -172,8 +178,12 @@ impl Runner {
     }
 
     fn spawn(&mut self) {
+        self.tailscale_dns = net::tailscale_handles_dns();
         let mut cmd = Command::new(&self.exe);
         cmd.args(BASE_ARGS).creation_flags(CREATE_NO_WINDOW);
+        if !self.tailscale_dns {
+            cmd.args(DNS_ARGS);
+        }
         if let Some(dir) = self.exe.parent() {
             cmd.current_dir(dir);
         }
@@ -191,13 +201,19 @@ impl Runner {
         }
     }
 
-    /// Called every second: restart goodbyedpi.exe if it died unexpectedly.
+    /// Called every second: restart goodbyedpi.exe if it died unexpectedly, or if Tailscale
+    /// started or stopped handling DNS.
     fn check(&mut self) {
         let exited = match self.child.as_mut() {
             Some(child) => !matches!(child.try_wait(), Ok(None)),
             None => false,
         };
         if !exited {
+            if self.child.is_some() && net::tailscale_handles_dns() != self.tailscale_dns {
+                self.kill();
+                self.spawn();
+                common::write_state(self.mode, self.health);
+            }
             return;
         }
         self.child = None;
